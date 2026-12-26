@@ -2,6 +2,7 @@ package com.example.aurasound
 
 import android.app.*
 import android.content.*
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
@@ -14,7 +15,7 @@ class SoundService : Service() {
     private val sessions = HashMap<Int, Effects>()
     private var headphones = false
     private val prefs by lazy { getSharedPreferences("sound", MODE_PRIVATE) }
-    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> update() }
+    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> check() }
 
     private val devices = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) = check()
@@ -25,10 +26,11 @@ class SoundService : Service() {
     private val players = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             val id = i.getIntExtra(AudioEffect.EXTRA_AUDIO_SESSION, 0)
-            if (id == 0 || global != null) return
+            if (id == 0) return
             if (i.action == AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION)
                 sessions.getOrPut(id) { Effects(id) }.apply(prefs, headphones)
             else sessions.remove(id)?.release()
+            update()
         }
     }
 
@@ -48,30 +50,60 @@ class SoundService : Service() {
         prefs.registerOnSharedPreferenceChangeListener(listener)
         getSystemService(AudioManager::class.java).registerAudioDeviceCallback(devices, Handler(Looper.getMainLooper()))
         check()
+        handler.post(scan)
     }
+
+    private val handler = Handler(Looper.getMainLooper())
+
+    // with the DUMP permission, look up the audio session of every app that is playing
+    private val scan = object : Runnable {
+        override fun run() {
+            if (headphones && checkSelfPermission("android.permission.DUMP") == PackageManager.PERMISSION_GRANTED) kotlin.concurrent.thread {
+                val found = runCatching {
+                    Runtime.getRuntime().exec(arrayOf("dumpsys", "audio")).inputStream.bufferedReader().readLines()
+                        .filter { "AudioPlaybackConfiguration" in it && ("USAGE_MEDIA" in it || "USAGE_GAME" in it) }
+                        .mapNotNull { Regex("sessionId:(\\d+)").find(it)?.groupValues?.get(1)?.toIntOrNull() }
+                        .filter { it > 0 }.toSet()
+                }.getOrNull()
+                handler.post {
+                    if (found != null && !stopped) {
+                        for (id in found) if (id !in sessions) sessions[id] = Effects(id)
+                        for (id in sessions.keys - found) sessions.remove(id)?.release()
+                        update()
+                    }
+                }
+            }
+            handler.postDelayed(this, 3000)
+        }
+    }
+    private var stopped = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, id: Int) = START_STICKY
 
     private fun check() {
         val types = setOf(AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET,
             AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, 26 /* BLE headset */)
-        headphones = getSystemService(AudioManager::class.java)
+        headphones = prefs.getBoolean("speaker", false) || getSystemService(AudioManager::class.java)
             .getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type in types }
         update()
     }
 
     private fun note(): Notification = Notification.Builder(this, "sound").setSmallIcon(R.drawable.icon_front)
         .setContentTitle(if (headphones) "AuraSound is on" else "Waiting for headphones")
+        .setContentText(if (sessions.isEmpty()) "Phone-wide mode" else "Boosting ${sessions.size} audio stream(s)")
         .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
         .build()
 
     private fun update() {
-        global?.apply(prefs, headphones)
+        // phone-wide effects only while no single player is known, so they never stack
+        global?.apply(prefs, headphones && sessions.isEmpty())
         sessions.values.forEach { it.apply(prefs, headphones) }
         getSystemService(NotificationManager::class.java).notify(1, note())
     }
 
     override fun onDestroy() {
+        stopped = true
+        handler.removeCallbacks(scan)
         prefs.unregisterOnSharedPreferenceChangeListener(listener)
         unregisterReceiver(players)
         getSystemService(AudioManager::class.java).unregisterAudioDeviceCallback(devices)

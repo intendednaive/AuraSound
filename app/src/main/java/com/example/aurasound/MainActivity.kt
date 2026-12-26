@@ -1,12 +1,44 @@
 package com.example.aurasound
 
 import android.app.Activity
+import android.content.ComponentName
 import android.content.Intent
+import android.content.ServiceConnection
+import android.content.pm.PackageManager
+import android.os.IBinder
+import rikka.shizuku.Shizuku
 import android.os.Build
 import android.os.Bundle
 import android.widget.*
 
 class MainActivity : Activity() {
+    private lateinit var status: TextView
+
+    private val connection = object : ServiceConnection {
+        override fun onServiceConnected(n: ComponentName, b: IBinder) {
+            runCatching { IGrant.Stub.asInterface(b).grant() }
+            showStatus()
+        }
+        override fun onServiceDisconnected(n: ComponentName) {}
+    }
+
+    private fun showStatus() {
+        status.text = if (checkSelfPermission("android.permission.DUMP") == PackageManager.PERMISSION_GRANTED)
+            "All-app detection: ON" else "All-app detection: OFF"
+    }
+
+    private fun enableAll() {
+        if (!Shizuku.pingBinder()) return Toast.makeText(this, "Start the Shizuku app first", Toast.LENGTH_LONG).show()
+        if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
+            Toast.makeText(this, "Allow the request, then tap again", Toast.LENGTH_LONG).show()
+            return Shizuku.requestPermission(1)
+        }
+        Shizuku.bindUserService(Shizuku.UserServiceArgs(ComponentName(packageName, GrantService::class.java.name))
+            .daemon(false).processNameSuffix("grant").version(1), connection)
+    }
+
+    override fun onResume() { super.onResume(); showStatus() }
+
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         val prefs = getSharedPreferences("sound", MODE_PRIVATE)
@@ -22,6 +54,13 @@ class MainActivity : Activity() {
                 if (on) startForegroundService(service) else stopService(service)
             }
         })
+        box.addView(Switch(this).apply {
+            text = "Also use on the phone speaker"; textSize = 16f
+            isChecked = prefs.getBoolean("speaker", false)
+            setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean("speaker", on).apply() }
+        })
+        status = label("")
+        box.addView(Button(this).apply { text = "Enable for all apps (needs Shizuku)"; setOnClickListener { enableAll() } })
         label("Sound mode")
         val names = listOf("Balanced", "Movie", "Music", "Voice")
         val group = RadioGroup(this)
