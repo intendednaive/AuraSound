@@ -32,7 +32,11 @@ class SoundService : Service() {
             val id = i.getIntExtra(AudioEffect.EXTRA_AUDIO_SESSION, 0)
             if (id == 0) return
             if (i.action == AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION)
-                sessions.getOrPut(id) { Effects(id) }.apply(prefs, headphones)
+                {
+                sessions.remove(id)?.release()
+                dropGlobal()
+                sessions[id] = Effects(id)
+            }
             else sessions.remove(id)?.release()
             update()
         }
@@ -71,6 +75,7 @@ class SoundService : Service() {
                 }.getOrNull()
                 handler.post {
                     if (found != null && !stopped) {
+                        if (found.isNotEmpty()) dropGlobal()
                         for (id in found) if (id !in sessions) sessions[id] = Effects(id)
                         for (id in sessions.keys - found) sessions.remove(id)?.release()
                         update()
@@ -102,9 +107,15 @@ class SoundService : Service() {
         .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
         .build()
 
+    // phone-wide effects are removed, not just switched off, once a player is found
+    private fun dropGlobal() {
+        global?.release()
+        global = null
+    }
+
     private fun update() {
         // phone-wide effects only while no single player is known, so they never stack
-        global?.apply(prefs, headphones && sessions.isEmpty())
+        global?.apply(prefs, headphones)
         sessions.values.forEach { it.apply(prefs, headphones) }
         getSystemService(NotificationManager::class.java).notify(1, note())
     }

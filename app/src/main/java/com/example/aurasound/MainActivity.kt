@@ -64,6 +64,16 @@ class MainActivity : Activity() {
         status = label("")
         box.addView(Button(this).apply { text = "Enable for all apps (needs Shizuku)"; setOnClickListener { enableAll() } })
         box.addView(curve)
+        box.addView(Button(this).apply {
+            text = "Reset to clean sound"
+            setOnClickListener {
+                val e = prefs.edit()
+                (BANDS.indices.map { "eq$it" } + listOf("preamp", "toneBass", "treble", "balance", "bass", "surround"))
+                    .forEach { e.putInt(it, 0) }
+                e.putBoolean("compressor", false).apply()
+                recreate()
+            }
+        })
         label("Sound mode")
         val names = listOf("Auto", "Movie", "Music", "Voice", "Gaming")
         val group = RadioGroup(this)
@@ -77,7 +87,7 @@ class MainActivity : Activity() {
             Presets.bands(prefs, listOf(listOf(2, 2, 1, 0, 0, 0, 0, 1, 2, 2), listOf(5, 4, 2, 0, 0, 1, 2, 2, 3, 2),
                 listOf(3, 3, 2, 0, -1, 0, 1, 2, 3, 3), listOf(-4, -3, -1, 1, 3, 4, 4, 2, 0, -1),
                 listOf(3, 3, 1, -1, -1, 1, 3, 4, 3, 2))[mode])
-            prefs.edit().putInt("preset", mode).putInt("surround", listOf(40, 80, 50, 0, 70)[mode]).apply()
+            prefs.edit().putInt("preset", mode).putInt("surround", listOf(0, 50, 0, 0, 40)[mode]).apply()
             recreate()
         }
         box.addView(group)
@@ -104,9 +114,9 @@ class MainActivity : Activity() {
         box.addView(Button(this).apply {
             text = "Equalizer"; setOnClickListener { startActivity(Intent(context, EqActivity::class.java)) }
         })
-        slider("Bass boost", "bass", 30)
+        slider("Bass boost", "bass", 0)
         slider("Treble", "treble", 0, -10, 10, " dB")
-        slider("Surround", "surround", 50)
+        slider("Surround", "surround", 0)
         slider("Volume", "preamp", 0, -15, 15, " dB")
         label("High volume or boost over long periods can damage your hearing.")
         setContentView(ScrollView(this).apply { fitsSystemWindows = true; setBackgroundColor(0xFF0B0C10.toInt()); addView(box) })

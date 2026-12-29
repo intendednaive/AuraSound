@@ -33,13 +33,20 @@ class Effects(session: Int) {
                     }
                     d.setMbcBandByChannelIndex(ch, 0, MbcBand(p.getBoolean("compressor", false),
                         20000f, 10f, 150f, 3f, -24f, 6f, -90f, 1f, 0f, 4f))
-                    d.setLimiterByChannelIndex(ch, Limiter(true, p.getBoolean("limiter", true), 0, 1f, 60f, 10f, -1f, 0f))
+                    d.setLimiterByChannelIndex(ch, Limiter(true, p.getBoolean("limiter", true), 0, 1f, 60f, 10f, -0.3f, 0f))
                 }
             }
         }
-        runCatching { bass?.setStrength((p.getInt("bass", 30) * 10).toShort()) }
-        runCatching { surround?.setStrength((p.getInt("surround", 50) * 10).toShort()) }
-        all.forEach { runCatching { it.enabled = active } }
+        val boost = p.getInt("bass", 0)
+        val wide = p.getInt("surround", 0)
+        runCatching { bass?.setStrength((boost * 10).toShort()) }
+        runCatching { surround?.setStrength((wide * 10).toShort()) }
+        // leave the sound untouched by any effect that is set to zero
+        val shaped = BANDS.indices.any { p.getInt("eq$it", 0) != 0 } || p.getBoolean("compressor", false) ||
+            listOf("preamp", "toneBass", "treble", "balance").any { p.getInt(it, 0) != 0 }
+        runCatching { dsp?.enabled = active && shaped }
+        runCatching { bass?.enabled = active && boost > 0 }
+        runCatching { surround?.enabled = active && wide > 0 }
     }
 
     fun release() = all.forEach { runCatching { it.release() } }

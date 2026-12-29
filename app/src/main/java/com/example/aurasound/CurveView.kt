@@ -20,8 +20,8 @@ class CurveView(context: Context, private val prefs: SharedPreferences) : View(c
     override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), (400 * dp).toInt())
 
     override fun onDraw(c: Canvas) {
-        val targets = floatArrayOf(prefs.getInt("bass", 30).toFloat(), prefs.getInt("treble", 0).toFloat(),
-            prefs.getInt("surround", 50).toFloat(), prefs.getInt("preamp", 0).toFloat())
+        val targets = floatArrayOf(prefs.getInt("bass", 0).toFloat(), prefs.getInt("treble", 0).toFloat(),
+            prefs.getInt("surround", 0).toFloat(), prefs.getInt("preamp", 0).toFloat())
         // ease towards the new settings so changes are visible
         for (i in 0..3) shown[i] += (targets[i] - shown[i]) * 0.12f
         for (i in 0..9) eq[i] += (prefs.getInt("eq$i", 0) - eq[i]) * 0.12f
