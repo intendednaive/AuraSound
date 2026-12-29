@@ -3,7 +3,7 @@ android {
     namespace = "com.example.aurasound"
     compileSdk = 34
     buildFeatures { aidl = true }
-    defaultConfig { applicationId = "com.example.aurasound"; minSdk = 29; targetSdk = 34; versionCode = 2; versionName = "1.1" }
+    defaultConfig { applicationId = "com.example.aurasound"; minSdk = 29; targetSdk = 34; versionCode = 5; versionName = "1.4" }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
 }

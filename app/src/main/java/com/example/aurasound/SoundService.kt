@@ -10,10 +10,14 @@ import android.media.AudioManager
 import android.media.audiofx.AudioEffect
 import android.os.*
 
+val HEADPHONE_TYPES = setOf(AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET,
+    AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, 26 /* BLE headset */)
+
 class SoundService : Service() {
     private var global: Effects? = null
     private val sessions = HashMap<Int, Effects>()
     private var headphones = false
+    private var lastDevice: String? = null
     private val prefs by lazy { getSharedPreferences("sound", MODE_PRIVATE) }
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> check() }
 
@@ -81,10 +85,14 @@ class SoundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, id: Int) = START_STICKY
 
     private fun check() {
-        val types = setOf(AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET,
-            AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, 26 /* BLE headset */)
-        headphones = prefs.getBoolean("speaker", false) || getSystemService(AudioManager::class.java)
-            .getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type in types }
+        val device = getSystemService(AudioManager::class.java)
+            .getDevices(AudioManager.GET_DEVICES_OUTPUTS).find { it.type in HEADPHONE_TYPES }
+        headphones = prefs.getBoolean("speaker", false) || device != null
+        val name = device?.productName?.toString()
+        if (name != lastDevice) {
+            lastDevice = name
+            getSharedPreferences("presets", MODE_PRIVATE).getString("device:$name", null)?.let { Presets.load(prefs, it) }
+        }
         update()
     }
 

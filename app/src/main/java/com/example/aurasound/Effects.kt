@@ -2,38 +2,43 @@ package com.example.aurasound
 
 import android.content.SharedPreferences
 import android.media.audiofx.*
+import android.media.audiofx.DynamicsProcessing.*
 
-// One set of effects attached to an audio session (0 = the whole phone, where supported)
+val BANDS = listOf(31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)
+
+// preamp, equalizer, compressor and limiter, plus bass and surround, on one audio session
 class Effects(session: Int) {
-    private val equalizer = runCatching { Equalizer(1000, session) }.getOrNull()
+    private val dsp = runCatching {
+        DynamicsProcessing(1000, session, Config.Builder(DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
+            2, true, BANDS.size, true, 1, false, 0, true).build())
+    }.getOrNull()
     private val bass = runCatching { BassBoost(1000, session) }.getOrNull()
     private val surround = runCatching { Virtualizer(1000, session) }.getOrNull()
-    private val loudness = runCatching { LoudnessEnhancer(session) }.getOrNull()
-    private val all = listOfNotNull(equalizer, bass, surround, loudness)
+    private val all = listOfNotNull(dsp, bass, surround)
     val working get() = all.isNotEmpty()
 
     fun apply(p: SharedPreferences, active: Boolean) {
-        val preset = p.getInt("preset", 0)
-        equalizer?.let { eq ->
+        dsp?.let { d ->
             runCatching {
-                val range = eq.bandLevelRange
-                for (band in 0 until eq.numberOfBands) {
-                    val hz = eq.getCenterFreq(band.toShort()) / 1000
-                    // gains in millibels for low, middle and high bands
-                    val gains = when (preset) {
-                        1 -> Triple(400, 0, 300)    // Movie
-                        2 -> Triple(300, -100, 350) // Music
-                        3 -> Triple(-200, 450, 100) // Voice
-                        else -> Triple(200, 0, 200) // Balanced
+                val balance = p.getInt("balance", 0)
+                for (ch in 0..1) {
+                    // balance turns down the opposite side by up to 20 dB
+                    val cut = if (ch == 0) maxOf(0, balance) else maxOf(0, -balance)
+                    d.setInputGainbyChannel(ch, p.getInt("preamp", 0) - cut / 5f)
+                    BANDS.forEachIndexed { i, hz ->
+                        var gain = p.getInt("eq$i", 0).toFloat()
+                        if (hz <= 125) gain += p.getInt("toneBass", 0)
+                        if (hz >= 4000) gain += p.getInt("treble", 0)
+                        d.setPreEqBandByChannelIndex(ch, i, EqBand(true, hz * 1.41f, gain))
                     }
-                    val gain = if (hz < 250) gains.first else if (hz < 4000) gains.second else gains.third
-                    eq.setBandLevel(band.toShort(), gain.coerceIn(range[0].toInt(), range[1].toInt()).toShort())
+                    d.setMbcBandByChannelIndex(ch, 0, MbcBand(p.getBoolean("compressor", false),
+                        20000f, 10f, 150f, 3f, -24f, 6f, -90f, 1f, 0f, 4f))
+                    d.setLimiterByChannelIndex(ch, Limiter(true, p.getBoolean("limiter", true), 0, 1f, 60f, 10f, -1f, 0f))
                 }
             }
         }
         runCatching { bass?.setStrength((p.getInt("bass", 30) * 10).toShort()) }
         runCatching { surround?.setStrength((p.getInt("surround", 50) * 10).toShort()) }
-        runCatching { loudness?.setTargetGain(p.getInt("loudness", 10) * 10) }
         all.forEach { runCatching { it.enabled = active } }
     }
 
