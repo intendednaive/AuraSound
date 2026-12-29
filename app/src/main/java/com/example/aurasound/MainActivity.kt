@@ -61,6 +61,16 @@ class MainActivity : Activity() {
             isChecked = prefs.getBoolean("speaker", false)
             setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean("speaker", on).apply() }
         })
+        box.addView(Switch(this).apply {
+            text = "Attach to each player (only if sliders do nothing)"; textSize = 16f
+            isChecked = prefs.getBoolean("perApp", false)
+            setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean("perApp", on).apply() }
+        })
+        val supported = runCatching {
+            val v = android.media.audiofx.Virtualizer(0, 0)
+            v.strengthSupported.also { v.release() }
+        }.getOrDefault(false)
+        label(if (supported) "Surround: your phone reports support" else "Surround: not supported on this phone")
         status = label("")
         box.addView(Button(this).apply { text = "Enable for all apps (needs Shizuku)"; setOnClickListener { enableAll() } })
         box.addView(curve)

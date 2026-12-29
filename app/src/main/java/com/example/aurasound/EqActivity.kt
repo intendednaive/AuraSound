@@ -36,13 +36,10 @@ class EqActivity : Activity() {
             setOnCheckedChangeListener { _, on -> prefs.edit().putBoolean(key, on).apply() }
         })
 
-        slider("Preamp", "preamp", -15, 15, "dB")
+        slider("Volume", "preamp", -15, 15, "dB")
         BANDS.forEachIndexed { i, hz -> slider(if (hz < 1000) "$hz Hz" else "${hz / 1000} kHz", "eq$i", -15, 15, "dB") }
         slider("Bass tone", "toneBass", -10, 10, "dB")
         slider("Treble tone", "treble", -10, 10, "dB")
-        slider("Balance (left to right)", "balance", -100, 100, "")
-        toggle("Limiter (prevents clipping)", "limiter", true)
-        toggle("Compressor (evens out volume)", "compressor", false)
 
         label("Built-in presets")
         Presets.builtIn.forEach { (name, gains) -> button(name) { Presets.bands(prefs, gains); build() } }

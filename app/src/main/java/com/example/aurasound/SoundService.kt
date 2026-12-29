@@ -30,7 +30,7 @@ class SoundService : Service() {
     private val players = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             val id = i.getIntExtra(AudioEffect.EXTRA_AUDIO_SESSION, 0)
-            if (id == 0) return
+            if (id == 0 || !prefs.getBoolean("perApp", false)) return
             if (i.action == AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION)
                 {
                 sessions.remove(id)?.release()
@@ -66,7 +66,7 @@ class SoundService : Service() {
     // with the DUMP permission, look up the audio session of every app that is playing
     private val scan = object : Runnable {
         override fun run() {
-            if (headphones && checkSelfPermission("android.permission.DUMP") == PackageManager.PERMISSION_GRANTED) kotlin.concurrent.thread {
+            if (headphones && prefs.getBoolean("perApp", false) && checkSelfPermission("android.permission.DUMP") == PackageManager.PERMISSION_GRANTED) kotlin.concurrent.thread {
                 val found = runCatching {
                     Runtime.getRuntime().exec(arrayOf("dumpsys", "audio")).inputStream.bufferedReader().readLines()
                         .filter { "AudioPlaybackConfiguration" in it && ("USAGE_MEDIA" in it || "USAGE_GAME" in it) }
@@ -115,6 +115,12 @@ class SoundService : Service() {
 
     private fun update() {
         // phone-wide effects only while no single player is known, so they never stack
+        // default: one set of effects for the whole phone, so nothing changes between songs
+        if (!prefs.getBoolean("perApp", false)) {
+            sessions.values.forEach { it.release() }
+            sessions.clear()
+            if (global == null) global = Effects(0).takeIf { it.working }
+        }
         global?.apply(prefs, headphones)
         sessions.values.forEach { it.apply(prefs, headphones) }
         getSystemService(NotificationManager::class.java).notify(1, note())
